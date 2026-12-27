@@ -55,8 +55,8 @@ Common problems:
 
 ```bash
 mkdir jellyfin-betaseries-sync && cd jellyfin-betaseries-sync
-curl -O https://raw.githubusercontent.com/CHANGEME/jellyfin-betaseries-sync/main/docker-compose.yml
-curl -o .env https://raw.githubusercontent.com/CHANGEME/jellyfin-betaseries-sync/main/.env.example
+curl -O https://raw.githubusercontent.com/aedhx/jellyfin-betaseries-sync/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/aedhx/jellyfin-betaseries-sync/main/.env.example
 # edit .env: BS_CLIENT_ID, BS_CLIENT_SECRET, PUBLIC_URL (and optionally JF_URL / JF_API_KEY)
 docker compose up -d
 ```
@@ -93,7 +93,7 @@ If you use an AI coding assistant that can run commands on your machine or NAS (
 <summary>Copy-paste prompt (English)</summary>
 
 ```text
-Install and configure "jellyfin-betaseries-sync" (https://github.com/CHANGEME/jellyfin-betaseries-sync) on my setup.
+Install and configure "jellyfin-betaseries-sync" (https://github.com/aedhx/jellyfin-betaseries-sync) on my setup.
 It is a small Docker service that marks what I watch in Jellyfin as watched on BetaSeries.
 
 Work step by step, show me each command before running anything that changes my system, and never print secrets back to me.
@@ -116,7 +116,7 @@ Work step by step, show me each command before running anything that changes my 
 <summary>Prompt à copier-coller (français)</summary>
 
 ```text
-Installe et configure "jellyfin-betaseries-sync" (https://github.com/CHANGEME/jellyfin-betaseries-sync) chez moi.
+Installe et configure "jellyfin-betaseries-sync" (https://github.com/aedhx/jellyfin-betaseries-sync) chez moi.
 C'est un petit service Docker qui marque comme vu sur BetaSeries ce que je regarde dans Jellyfin.
 
 Procède étape par étape, montre-moi chaque commande avant d'exécuter quoi que ce soit qui modifie mon système, et ne m'affiche jamais de secrets.

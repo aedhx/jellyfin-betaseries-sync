@@ -1,6 +1,6 @@
 services:
   betaseries-sync:
-    image: ghcr.io/CHANGEME/jellyfin-betaseries-sync:latest
+    image: ghcr.io/aedhx/jellyfin-betaseries-sync:latest
     # build: .                      # uncomment to build locally instead of pulling
     container_name: betaseries-sync
     restart: unless-stopped
