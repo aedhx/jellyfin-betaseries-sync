@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 API = "https://api.betaseries.com"
 API_VERSION = "3.0"
 
@@ -33,6 +33,7 @@ SYNC_UNWATCH = os.environ.get("SYNC_UNWATCH", "true").lower() in ("1", "true", "
 MARK_DOWNLOADED = os.environ.get("MARK_DOWNLOADED", "true").lower() in ("1", "true", "yes")   # ItemAdded -> "downloaded" on BetaSeries
 AUTO_FOLLOW = os.environ.get("AUTO_FOLLOW", "true").lower() in ("1", "true", "yes")           # add the show to the account if needed
 DOWNLOAD_ACCOUNT = os.environ.get("DOWNLOAD_ACCOUNT", "default").lower()                       # account used for "downloaded" marks
+SYNC_RATINGS = os.environ.get("SYNC_RATINGS", "true").lower() in ("1", "true", "yes")         # Jellyfin user rating -> BetaSeries note
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "5090"))
 LOG_FILE = os.path.join(DATA, "sync.log")
@@ -155,6 +156,8 @@ def should_handle(p):
     if ntype == "PlaybackStop":
         return p.get("PlayedToCompletion") is True, True
     if ntype == "UserDataSaved":
+        if p.get("SaveReason") == "UpdateUserRating" and SYNC_RATINGS:
+            return True, "rating"
         if p.get("SaveReason") not in ("TogglePlayed", "PlaybackFinished"):
             return False, None
         played = bool(p.get("Played", True))
@@ -202,6 +205,9 @@ def mark_downloaded(p):
 def mark(p, played):
     if played == "downloaded":
         return mark_downloaded(p)
+    if played == "rating":
+        import sync
+        return sync.rate(p)
     user = (p.get("NotificationUsername") or "").lower()
     tok = load_token(user)
     if not tok:
@@ -236,6 +242,15 @@ def mark(p, played):
         log("  %s -> %s (%s) %s" % (label, "watched" if played else "unwatched", st, errors(r)))
 
 
+def tasks_summary():
+    try:
+        import sync
+        last = sync.load_state().get("last_run", {})
+        return ", ".join("%s%s" % (k, " (last: %s)" % last[k] if k in last else "") for k, v in sync.ENABLED.items() if v) or "none enabled"
+    except Exception as e:
+        return "unavailable: %s" % e
+
+
 # ----------------------------------------------------------------------------- http
 INDEX = """<!doctype html><meta charset="utf-8"><title>jellyfin-betaseries-sync</title>
 <style>body{font:15px system-ui;margin:2em auto;max-width:720px;color:#222}code{background:#eee;padding:2px 5px;border-radius:4px}
@@ -244,6 +259,7 @@ INDEX = """<!doctype html><meta charset="utf-8"><title>jellyfin-betaseries-sync<
 <p>Client key: <b class="%(cfgcls)s">%(cfg)s</b> &middot; Redirect URI: <code>%(redirect)s</code></p>
 <h2>Linked accounts</h2>%(table)s
 <p>Link a Jellyfin user: <code>%(base)s/auth?user=&lt;jellyfin username&gt;</code> &mdash; or <a href="/auth">link a default account</a> used for every user.</p>
+<h2>Scheduled tasks</h2><p>%(tasks)s &middot; <a href="/tasks">details</a></p>
 <h2>Recent activity</h2><pre>%(log)s</pre>"""
 
 
@@ -295,6 +311,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, "<h2>BetaSeries account <b>%s</b> linked to Jellyfin user <b>%s</b>.</h2><p>You can close this page.</p>" % (login, user))
             else:
                 self._send(400, "<h2>Authorization failed</h2><pre>%s</pre>" % json.dumps(r, indent=1))
+        elif u.path == "/tasks":
+            import sync
+            st = sync.load_state().get("last_run", {})
+            self._send(200, json.dumps({"enabled": sync.ENABLED, "last_run": st, "interval_minutes": sync.INTERVAL}, indent=1), "application/json")
         elif u.path == "/log":
             try:
                 with open(LOG_FILE, encoding="utf-8") as f:
@@ -312,12 +332,22 @@ class Handler(BaseHTTPRequestHandler):
                 tail = ""
             self._send(200, INDEX % {"version": VERSION, "cfg": "configured" if CID and CSEC else "MISSING", "cfgcls": "ok" if CID and CSEC else "ko",
                                      "redirect": REDIRECT or "(set PUBLIC_URL)", "table": "<table><tr><th>Jellyfin user</th><th>BetaSeries login</th></tr>%s</table>" % rows,
-                                     "base": PUBLIC_URL or "http://<host>:%d" % PORT, "log": tail})
+                                     "base": PUBLIC_URL or "http://<host>:%d" % PORT, "log": tail, "tasks": tasks_summary()})
         else:
             self._send(404, "not found")
 
     def do_POST(self):
-        if self.path != "/webhook":
+        u = urllib.parse.urlparse(self.path)
+        if u.path == "/tasks/run":
+            import sync
+            name = (urllib.parse.parse_qs(u.query).get("task") or [""])[0]
+            if name not in sync.TASKS:
+                self._send(400, "unknown task; one of: %s" % ", ".join(sync.TASKS))
+                return
+            threading.Thread(target=sync.run_task, args=(name, True), daemon=True).start()
+            self._send(202, "task %s started, see /log" % name, "text/plain")
+            return
+        if u.path != "/webhook":
             self._send(404, "not found")
             return
         n = int(self.headers.get("Content-Length") or 0)
@@ -349,4 +379,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     os.makedirs(TOKENS_DIR, exist_ok=True)
     log("jellyfin-betaseries-sync %s listening on :%d | key=%s | accounts=%s" % (VERSION, PORT, "ok" if CID and CSEC else "MISSING", list(list_tokens())))
+    import sync
+    sync.start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

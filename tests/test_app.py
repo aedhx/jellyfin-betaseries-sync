@@ -47,5 +47,11 @@ class Downloaded(unittest.TestCase):
         self.assertEqual(app.should_handle({"NotificationType": "ItemAdded", "ItemType": "Movie"})[0], False)
 
 
+
+class Ratings(unittest.TestCase):
+    def test_rating_event(self):
+        self.assertEqual(app.should_handle({"NotificationType": "UserDataSaved", "ItemType": "Movie", "SaveReason": "UpdateUserRating"}), (True, "rating"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ Marks episodes and movies as **watched on [BetaSeries](https://www.betaseries.co
 - **Multi-user**: each Jellyfin user links their own BetaSeries account through OAuth (or share one "default" account).
 - Episodes are matched by their **TVDB id**, with a fallback on series TVDB id + season/episode number through the Jellyfin API. Movies are matched by **TMDB** or **IMDb** id.
 - **Downloaded flag**: when Sonarr/Radarr drop a new episode in Jellyfin (requested through Seerr or not), the episode is flagged *downloaded* on BetaSeries and the show is added to your account if it is not followed yet.
+- **Both directions**: optional scheduled tasks import your BetaSeries history into Jellyfin, keep a "next up" playlist, send new follows and movies to see to Seerr, unmonitor archived shows in Sonarr, sync ratings, and post a weekly digest on Telegram.
 - Web page with status, linked accounts and recent activity.
 
 ## How it works
@@ -65,6 +66,20 @@ Dashboard → Plugins → Catalog → install **Webhook** (Jellyfin Stable repos
 
 Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries within seconds.
 
+## Scheduled synchronisations (optional)
+
+Besides the real-time webhook, the service runs background tasks every `SYNC_INTERVAL_MINUTES` (60 by default). Each one can be switched on or off. Status: `/tasks`; run one by hand: `curl -X POST http://<ip>:5090/tasks/run?task=import_watched`.
+
+| Task | Direction | What it does | Needs |
+|---|---|---|---|
+| `import_watched` (on) | BetaSeries → Jellyfin | marks as played in Jellyfin the episodes and movies already seen on BetaSeries (watched elsewhere: Netflix, friends...). Never un-marks. | `JF_URL`, `JF_API_KEY`, `DEFAULT_JELLYFIN_USER` |
+| `next_up_playlist` (on) | BetaSeries → Jellyfin | keeps a playlist with the next unseen episode of every followed show that is in your library | same |
+| ratings (on) | Jellyfin → BetaSeries | a user rating in Jellyfin becomes a 1–5 note on BetaSeries | — |
+| `follows_to_seerr` (off) | BetaSeries → Seerr | a show newly followed on BetaSeries is requested in Seerr (first run only records the current list) | `SEERR_URL`, `SEERR_API_KEY` |
+| `wishlist_to_seerr` (off) | BetaSeries → Seerr | a movie added to "to see" on BetaSeries is requested in Seerr | same |
+| `archive_to_sonarr` (off) | BetaSeries → Sonarr | a show archived on BetaSeries is unmonitored in Sonarr | `SONARR_URL`, `SONARR_API_KEY` |
+| `weekly_digest` (off) | BetaSeries → Telegram | once a week, new shows on BetaSeries that are not in Sonarr | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
+
 ## Configuration
 
 | Variable | Required | Description |
@@ -82,7 +97,7 @@ Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries 
 | `DOWNLOAD_ACCOUNT` | no | Which linked account receives the *downloaded* flags (default `default`) |
 | `PORT` | no | Listening port (default `5090`) |
 
-Endpoints: `/` status page, `/health` JSON, `/log` last events, `/auth[?user=]` link an account, `POST /webhook` Jellyfin destination.
+Endpoints: `/` status page, `/health` JSON, `/log` last events, `/tasks` scheduler status, `POST /tasks/run?task=` manual run, `/auth[?user=]` link an account, `POST /webhook` Jellyfin destination.
 
 ## Notes and limits
 
@@ -110,6 +125,7 @@ Marque automatiquement comme **vus sur BetaSeries** les épisodes et films que t
 - S'appuie sur le **plugin Webhook officiel de Jellyfin** : rien à installer de plus côté serveur.
 - **Multi-utilisateurs** : chaque utilisateur Jellyfin relie son propre compte BetaSeries (ou un compte "par défaut" partagé).
 - Épisodes retrouvés par leur **identifiant TVDB**, avec repli sur la série + numéro d'épisode via l'API Jellyfin. Films par **TMDB** ou **IMDb**.
+- **Dans les deux sens** : tâches planifiées optionnelles pour importer ton historique BetaSeries dans Jellyfin, maintenir une playlist "À voir", envoyer tes nouveaux suivis et films à voir vers Seerr, passer en non surveillé dans Sonarr les séries archivées, synchroniser les notes, et recevoir un digest hebdo sur Telegram (voir la section anglaise *Scheduled synchronisations*).
 - **Statut "récupéré"** : quand Sonarr dépose un nouvel épisode dans Jellyfin (demandé via Seerr ou non), l'épisode est marqué récupéré sur BetaSeries et la série ajoutée à ton compte si tu ne la suis pas encore.
 
 ## Installation

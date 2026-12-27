@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 — 2026-12-27
+- Scheduled tasks (`sync.py`): `import_watched` (BetaSeries history -> Jellyfin played flags), `next_up_playlist` (Jellyfin playlist of next unseen episodes), `follows_to_seerr`, `wishlist_to_seerr`, `archive_to_sonarr`, `weekly_digest` (Telegram).
+- Jellyfin user ratings -> BetaSeries notes (`SYNC_RATINGS`).
+- `/tasks` status endpoint and `POST /tasks/run?task=<name>` manual trigger.
+
 ## 1.1.0 — 2026-12-27
 - `ItemAdded` events flag the episode as *downloaded* on BetaSeries (`MARK_DOWNLOADED`), using the `DOWNLOAD_ACCOUNT` account.
 - Shows not followed yet are added to the account automatically (`AUTO_FOLLOW`).
