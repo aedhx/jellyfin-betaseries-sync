@@ -1,27 +1,79 @@
-# jellyfin-betaseries-sync
+<h1 align="center">jellyfin-betaseries-sync</h1>
 
-Marks episodes and movies as **watched on [BetaSeries](https://www.betaseries.com)** when you watch them in **Jellyfin**, on any client (TV apps, phones, web, Moonfin, Infuse...). Also un-marks them if you un-tick "watched" in Jellyfin.
+<p align="center">
+  <b>Watch in Jellyfin → marked as seen on BetaSeries.</b> Automatically, on every device, for every user.
+</p>
 
-*Version française plus bas.*
+<p align="center">
+  <a href="https://github.com/aedhx/jellyfin-betaseries-sync/actions/workflows/docker.yml"><img alt="Build" src="https://github.com/aedhx/jellyfin-betaseries-sync/actions/workflows/docker.yml/badge.svg"></a>
+  <a href="https://github.com/aedhx/jellyfin-betaseries-sync/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aedhx/jellyfin-betaseries-sync?logo=github"></a>
+  <a href="https://github.com/aedhx/jellyfin-betaseries-sync/pkgs/container/jellyfin-betaseries-sync"><img alt="Docker image" src="https://img.shields.io/badge/ghcr.io-aedhx%2Fjellyfin--betaseries--sync-2496ED?logo=docker&logoColor=white"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/amd64%20%7C%20arm64%20%7C%20armv7-grey">
+  <img alt="Image size" src="https://img.shields.io/badge/image-~30%20MB-success">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
 
-- One tiny container (Python standard library only, ~30 MB image, runs on x86 and Raspberry Pi).
-- Uses the official **Jellyfin Webhook plugin** as the source of events: no Jellyfin plugin to write, nothing injected in the server.
-- **Multi-user**: each Jellyfin user links their own BetaSeries account through OAuth (or share one "default" account).
-- Episodes are matched by their **TVDB id**, with a fallback on series TVDB id + season/episode number through the Jellyfin API. Movies are matched by **TMDB** or **IMDb** id.
-- **Downloaded flag**: when Sonarr/Radarr drop a new episode in Jellyfin (requested through Seerr or not), the episode is flagged *downloaded* on BetaSeries and the show is added to your account if it is not followed yet.
-- **Both directions**: optional scheduled tasks import your BetaSeries history into Jellyfin, keep a "next up" playlist, send new follows and movies to see to Seerr, unmonitor archived shows in Sonarr, sync ratings, and post a weekly digest on Telegram.
-- Web page with status, linked accounts and recent activity.
-- A ready-made prompt to let an AI assistant (Claude Code and the like) do the whole installation for you.
+<p align="center">
+  <a href="#setup-5-minutes">Setup</a> ·
+  <a href="#let-an-ai-assistant-install-it-for-you">AI-assisted install</a> ·
+  <a href="#scheduled-synchronisations-optional">Scheduled syncs</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#version-française">🇫🇷 Français</a>
+</p>
+
+---
+
+## ✨ What it does
+
+| | Jellyfin → BetaSeries | BetaSeries → Jellyfin |
+|---|---|---|
+| 👁️ **Watched** | episode or movie finished (or ticked by hand) → marked *seen* | your BetaSeries history → *played* in Jellyfin |
+| ↩️ **Un-watched** | un-tick in Jellyfin → *unseen* on BetaSeries | |
+| 📥 **Downloaded** | new episode in the library (Sonarr, Seerr...) → *downloaded* on BetaSeries, show followed automatically | |
+| ⭐ **Ratings** | your Jellyfin rating → note /5 on BetaSeries | |
+| 📺 **Next up** | | playlist *À voir (BetaSeries)* with the next unseen episode of each followed show |
+| 🔁 **Requests** | | new follow / movie to see on BetaSeries → request in **Seerr** |
+| 📦 **Archive** | | show archived on BetaSeries → unmonitored in **Sonarr** |
+| 📨 **Digest** | | weekly Telegram message with new shows not on your server |
+
+- One tiny container, **Python standard library only**, no database, ~30 MB image, runs on x86 and Raspberry Pi.
+- Events come from the official **Jellyfin Webhook plugin**: nothing to install inside Jellyfin besides that plugin.
+- **Multi-user**: every Jellyfin user links their own BetaSeries account with OAuth (or share one *default* account).
+- Episodes matched by **TVDB id** (with fallback on series + season/episode), movies by **TMDB** or **IMDb** id.
+- Status page with linked accounts, scheduler state and recent activity.
+- A ready-made **prompt** to let an AI assistant (Claude Code and the like) do the whole installation for you.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    TV[📺 Moonfin / TV app]
+    Phone[📱 Phone / web]
+    JF[(Jellyfin)]
+    WH[Webhook plugin]
+    SVC[jellyfin-betaseries-sync<br/>:5090]
+    BS[(BetaSeries)]
+    SEERR[Seerr]
+    SONARR[Sonarr]
+    TV --> JF
+    Phone --> JF
+    JF --> WH
+    WH -- "PlaybackStop · UserDataSaved · ItemAdded" --> SVC
+    SVC -- "seen · downloaded · note" --> BS
+    BS -. "history · follows · to-see list" .-> SVC
+    SVC -. "played flags · playlist" .-> JF
+    SVC -. "requests" .-> SEERR
+    SVC -. "unmonitor archived" .-> SONARR
 ```
-Jellyfin ──(Webhook plugin: PlaybackStop / UserDataSaved)──▶ jellyfin-betaseries-sync ──▶ api.betaseries.com
-```
+
+Solid arrows are real-time (webhook); dotted arrows are the optional scheduled tasks.
 
 Jellyfin fires `PlaybackStop` with `PlayedToCompletion=true` once a video reaches its "played" threshold (Jellyfin setting *Max resume percentage*, 90 % by default), and `UserDataSaved` when the watched flag is toggled by hand. The service turns those into `POST /episodes/watched` or `POST /movies/movie` calls on BetaSeries.
 
 ## Setup (5 minutes)
+
+> **TL;DR** — create a BetaSeries API key → `docker compose up -d` → open `/auth` → point the Jellyfin Webhook plugin at `/webhook`. Details below.
+
 
 ### 1. Create the BetaSeries application (API key)
 
@@ -85,7 +137,7 @@ Dashboard → Plugins → Catalog → install **Webhook** (Jellyfin Stable repos
 
 Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries within seconds.
 
-## Let an AI assistant install it for you
+## 🤖 Let an AI assistant install it for you
 
 If you use an AI coding assistant that can run commands on your machine or NAS (Claude Code, Codex, Cursor...), paste the prompt below. It knows the whole procedure and will ask you only for what it cannot guess.
 
@@ -135,7 +187,7 @@ Procède étape par étape, montre-moi chaque commande avant d'exécuter quoi qu
 
 </details>
 
-## Scheduled synchronisations (optional)
+## ⏱️ Scheduled synchronisations (optional)
 
 Besides the real-time webhook, the service runs background tasks every `SYNC_INTERVAL_MINUTES` (60 by default). Each one can be switched on or off. Status: `/tasks`; run one by hand: `curl -X POST http://<ip>:5090/tasks/run?task=import_watched`.
 
@@ -149,7 +201,7 @@ Besides the real-time webhook, the service runs background tasks every `SYNC_INT
 | `archive_to_sonarr` (off) | BetaSeries → Sonarr | a show archived on BetaSeries is unmonitored in Sonarr | `SONARR_URL`, `SONARR_API_KEY` |
 | `weekly_digest` (off) | BetaSeries → Telegram | once a week, new shows on BetaSeries that are not in Sonarr | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
 
-## Configuration
+## ⚙️ Configuration
 
 | Variable | Required | Description |
 |---|---|---|
@@ -168,14 +220,14 @@ Besides the real-time webhook, the service runs background tasks every `SYNC_INT
 
 Endpoints: `/` status page, `/health` JSON, `/log` last events, `/tasks` scheduler status, `POST /tasks/run?task=` manual run, `/auth[?user=]` link an account, `POST /webhook` Jellyfin destination.
 
-## Notes and limits
+## 📝 Notes and limits
 
 - Matching relies on the TVDB / TMDB ids Jellyfin stores for your items. Series scraped with TheTVDB or TMDB providers work out of the box.
 - Duplicate events within 10 minutes for the same item and user are ignored. BetaSeries itself ignores a second "watched" on an already watched episode.
 - Tokens are stored as plain files under `data/tokens/` with mode 600. Keep the `data` folder private.
 - Not affiliated with BetaSeries or Jellyfin.
 
-## Development
+## 🛠️ Development
 
 ```bash
 python -m unittest discover -s tests -v
@@ -186,7 +238,9 @@ Pull requests welcome. Licensed under MIT.
 
 ---
 
-# Version française
+<h1 id="version-française" align="center">🇫🇷 Version française</h1>
+
+<p align="center"><b>Regardé dans Jellyfin → vu sur BetaSeries.</b> Automatiquement, sur tous tes appareils, pour chaque utilisateur.</p>
 
 Marque automatiquement comme **vus sur BetaSeries** les épisodes et films que tu regardes dans **Jellyfin**, quel que soit le client (apps TV, téléphone, web, Moonfin, Infuse...). Décocher "vu" dans Jellyfin retire aussi le vu sur BetaSeries.
 
