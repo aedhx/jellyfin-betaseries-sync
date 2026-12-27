@@ -22,15 +22,33 @@ Jellyfin fires `PlaybackStop` with `PlayedToCompletion=true` once a video reache
 
 ## Setup (5 minutes)
 
-### 1. Create a BetaSeries API key
+### 1. Create the BetaSeries application (API key)
 
-Log in on BetaSeries, open <https://www.betaseries.com/api/> and create a key. Set the application's **redirect URL** to:
+The service talks to BetaSeries through its public API, which requires an application key tied to your BetaSeries account. It is free and takes two minutes. One key is enough for the whole household: every Jellyfin user then authorizes *their own* BetaSeries account through this key.
 
-```
-http://<ip-of-this-service>:5090/auth/callback
-```
+1. Log in on <https://www.betaseries.com> with the account that owns the key (any account works).
+2. Open <https://www.betaseries.com/api/> and click **Créer une clé** / **Create a key** (also reachable from your profile: *Paramètres → API → Mes applications*).
+3. Fill in the form:
 
-You get a *client id* (12 characters) and a *client secret*.
+   | Field | What to put |
+   |---|---|
+   | Name | anything, e.g. `Jellyfin sync` (it is shown on the authorization screen) |
+   | Description | optional, e.g. `Marks episodes watched in Jellyfin` |
+   | Website / URL | the address of this service, e.g. `http://192.168.1.10:5090` |
+   | **Redirect URL** (callback) | **exactly** `<PUBLIC_URL>/auth/callback`, e.g. `http://192.168.1.10:5090/auth/callback` |
+
+   The redirect URL must match character for character what the service uses (`PUBLIC_URL` + `/auth/callback`, or `BS_REDIRECT_URI` if you set it). A plain `http://` local address is accepted by BetaSeries.
+4. Validate. BetaSeries shows two values:
+   - **Clé API** (API key) — 12 hexadecimal characters → `BS_CLIENT_ID`
+   - **Clé secrète (pour OAuth 2.0)** (secret key) — 32 characters → `BS_CLIENT_SECRET`
+
+   Copy both into your `.env`. The secret can be regenerated later from the same page if it leaks.
+
+Common problems:
+
+- *"redirect_uri invalide"* on the BetaSeries page → the redirect URL in the application does not match `PUBLIC_URL/auth/callback` (check the port, a trailing slash, http vs https).
+- The authorization page works but the service says *Authorization failed* → wrong `BS_CLIENT_SECRET`, or the service cannot reach `api.betaseries.com` (DNS / outgoing firewall).
+- Accessing the service through a reverse proxy or Tailscale → set `PUBLIC_URL` to that external address and use the same value in the BetaSeries application.
 
 ### 2. Run the service
 
@@ -130,7 +148,11 @@ Marque automatiquement comme **vus sur BetaSeries** les épisodes et films que t
 
 ## Installation
 
-1. **Clé API BetaSeries** : connecté à ton compte, ouvre <https://www.betaseries.com/api/>, crée une clé, et indique comme URL de redirection `http://<ip-du-service>:5090/auth/callback`. Tu obtiens une clé (client id) et un secret.
+1. **Crée l'application BetaSeries (clé API)**, gratuit, deux minutes, une seule clé pour toute la maison :
+   - connecté à ton compte, ouvre <https://www.betaseries.com/api/> et clique **Créer une clé** (aussi accessible via *Paramètres → API → Mes applications*) ;
+   - remplis le formulaire : **Nom** libre (ex. `Jellyfin sync`, il s'affiche sur l'écran d'autorisation), **Description** facultative, **URL du site** = l'adresse du service (ex. `http://192.168.1.10:5090`), **URL de redirection** = **exactement** `http://192.168.1.10:5090/auth/callback` (même adresse, même port, pas de barre finale) ;
+   - valide : BetaSeries affiche la **Clé API** (12 caractères, à mettre dans `BS_CLIENT_ID`) et la **Clé secrète pour OAuth 2.0** (32 caractères, `BS_CLIENT_SECRET`). Le secret peut être régénéré depuis la même page s'il fuit.
+   - Erreurs classiques : *redirect_uri invalide* = l'URL de redirection saisie chez BetaSeries ne correspond pas à `PUBLIC_URL/auth/callback` ; *Authorization failed* côté service = mauvais secret ou pas d'accès sortant vers `api.betaseries.com` ; accès via reverse proxy ou Tailscale = mets cette adresse externe dans `PUBLIC_URL` et dans l'application BetaSeries.
 2. **Lance le service** : récupère `docker-compose.yml` et `.env.example` (à renommer `.env`), renseigne `BS_CLIENT_ID`, `BS_CLIENT_SECRET`, `PUBLIC_URL` (et de préférence `JF_URL` / `JF_API_KEY`), puis `docker compose up -d`. La page `http://<ip>:5090/` affiche l'état.
 3. **Relie ton compte** : `http://<ip>:5090/auth` pour un compte commun, ou `http://<ip>:5090/auth?user=<utilisateur jellyfin>` pour un compte par utilisateur. BetaSeries demande l'autorisation, le jeton est mémorisé.
 4. **Plugin Webhook de Jellyfin** : Tableau de bord → Extensions → Catalogue → **Webhook** (dépôt Jellyfin Stable), redémarre Jellyfin, puis ajoute une **destination générique** : URL `http://<ip>:5090/webhook`, types **Playback Stop**, **User Data Saved** et **Item Added**, éléments **Films** et **Épisodes**, **Send All Properties** coché, en-tête `Content-Type: application/json`.
