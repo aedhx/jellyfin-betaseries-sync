@@ -8,6 +8,7 @@ Marks episodes and movies as **watched on [BetaSeries](https://www.betaseries.co
 - Uses the official **Jellyfin Webhook plugin** as the source of events: no Jellyfin plugin to write, nothing injected in the server.
 - **Multi-user**: each Jellyfin user links their own BetaSeries account through OAuth (or share one "default" account).
 - Episodes are matched by their **TVDB id**, with a fallback on series TVDB id + season/episode number through the Jellyfin API. Movies are matched by **TMDB** or **IMDb** id.
+- **Downloaded flag**: when Sonarr/Radarr drop a new episode in Jellyfin (requested through Seerr or not), the episode is flagged *downloaded* on BetaSeries and the show is added to your account if it is not followed yet.
 - Web page with status, linked accounts and recent activity.
 
 ## How it works
@@ -57,7 +58,7 @@ Dashboard → Plugins → Catalog → install **Webhook** (Jellyfin Stable repos
 |---|---|
 | Webhook Name | BetaSeries sync |
 | Webhook Url | `http://<ip>:5090/webhook` |
-| Notification Type | **Playback Stop** and **User Data Saved** |
+| Notification Type | **Playback Stop**, **User Data Saved** and **Item Added** |
 | Item Type | **Movies** and **Episodes** |
 | Send All Properties | **checked** |
 | Request Header | `Content-Type: application/json` |
@@ -76,6 +77,9 @@ Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries 
 | `JF_USERS` | no | Comma-separated Jellyfin usernames to sync. Empty = everyone |
 | `FALLBACK_TO_DEFAULT` | no | Use the `default` account for users without their own link (default `true`) |
 | `SYNC_UNWATCH` | no | Also un-mark on BetaSeries when un-ticked in Jellyfin (default `true`) |
+| `MARK_DOWNLOADED` | no | Flag episodes as *downloaded* on BetaSeries when they are added to Jellyfin (default `true`) |
+| `AUTO_FOLLOW` | no | Add the show to the BetaSeries account when a downloaded episode belongs to a show you do not follow yet (default `true`) |
+| `DOWNLOAD_ACCOUNT` | no | Which linked account receives the *downloaded* flags (default `default`) |
 | `PORT` | no | Listening port (default `5090`) |
 
 Endpoints: `/` status page, `/health` JSON, `/log` last events, `/auth[?user=]` link an account, `POST /webhook` Jellyfin destination.
@@ -106,13 +110,14 @@ Marque automatiquement comme **vus sur BetaSeries** les épisodes et films que t
 - S'appuie sur le **plugin Webhook officiel de Jellyfin** : rien à installer de plus côté serveur.
 - **Multi-utilisateurs** : chaque utilisateur Jellyfin relie son propre compte BetaSeries (ou un compte "par défaut" partagé).
 - Épisodes retrouvés par leur **identifiant TVDB**, avec repli sur la série + numéro d'épisode via l'API Jellyfin. Films par **TMDB** ou **IMDb**.
+- **Statut "récupéré"** : quand Sonarr dépose un nouvel épisode dans Jellyfin (demandé via Seerr ou non), l'épisode est marqué récupéré sur BetaSeries et la série ajoutée à ton compte si tu ne la suis pas encore.
 
 ## Installation
 
 1. **Clé API BetaSeries** : connecté à ton compte, ouvre <https://www.betaseries.com/api/>, crée une clé, et indique comme URL de redirection `http://<ip-du-service>:5090/auth/callback`. Tu obtiens une clé (client id) et un secret.
 2. **Lance le service** : récupère `docker-compose.yml` et `.env.example` (à renommer `.env`), renseigne `BS_CLIENT_ID`, `BS_CLIENT_SECRET`, `PUBLIC_URL` (et de préférence `JF_URL` / `JF_API_KEY`), puis `docker compose up -d`. La page `http://<ip>:5090/` affiche l'état.
 3. **Relie ton compte** : `http://<ip>:5090/auth` pour un compte commun, ou `http://<ip>:5090/auth?user=<utilisateur jellyfin>` pour un compte par utilisateur. BetaSeries demande l'autorisation, le jeton est mémorisé.
-4. **Plugin Webhook de Jellyfin** : Tableau de bord → Extensions → Catalogue → **Webhook** (dépôt Jellyfin Stable), redémarre Jellyfin, puis ajoute une **destination générique** : URL `http://<ip>:5090/webhook`, types **Playback Stop** et **User Data Saved**, éléments **Films** et **Épisodes**, **Send All Properties** coché, en-tête `Content-Type: application/json`.
+4. **Plugin Webhook de Jellyfin** : Tableau de bord → Extensions → Catalogue → **Webhook** (dépôt Jellyfin Stable), redémarre Jellyfin, puis ajoute une **destination générique** : URL `http://<ip>:5090/webhook`, types **Playback Stop**, **User Data Saved** et **Item Added**, éléments **Films** et **Épisodes**, **Send All Properties** coché, en-tête `Content-Type: application/json`.
 
 Regarde un épisode : il apparaît dans `http://<ip>:5090/log` et sur BetaSeries en quelques secondes.
 

@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 API = "https://api.betaseries.com"
 API_VERSION = "3.0"
 
@@ -30,6 +30,9 @@ JF_KEY = os.environ.get("JF_API_KEY", "")
 USERS = [u.strip().lower() for u in os.environ.get("JF_USERS", "").split(",") if u.strip()]
 FALLBACK_DEFAULT = os.environ.get("FALLBACK_TO_DEFAULT", "true").lower() in ("1", "true", "yes")
 SYNC_UNWATCH = os.environ.get("SYNC_UNWATCH", "true").lower() in ("1", "true", "yes")
+MARK_DOWNLOADED = os.environ.get("MARK_DOWNLOADED", "true").lower() in ("1", "true", "yes")   # ItemAdded -> "downloaded" on BetaSeries
+AUTO_FOLLOW = os.environ.get("AUTO_FOLLOW", "true").lower() in ("1", "true", "yes")           # add the show to the account if needed
+DOWNLOAD_ACCOUNT = os.environ.get("DOWNLOAD_ACCOUNT", "default").lower()                       # account used for "downloaded" marks
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "5090"))
 LOG_FILE = os.path.join(DATA, "sync.log")
@@ -143,10 +146,12 @@ def errors(r):
 
 # ----------------------------------------------------------------------------- core
 def should_handle(p):
-    """Decide whether a webhook payload is a 'watched' or 'unwatched' event. Returns (handle, played)."""
+    """Decide what to do with a webhook payload. Returns (handle, played) where played is True/False, or "downloaded"."""
     ntype = p.get("NotificationType")
     if p.get("ItemType") not in ("Episode", "Movie"):
         return False, None
+    if ntype == "ItemAdded":
+        return MARK_DOWNLOADED and p.get("ItemType") == "Episode", "downloaded"
     if ntype == "PlaybackStop":
         return p.get("PlayedToCompletion") is True, True
     if ntype == "UserDataSaved":
@@ -159,7 +164,44 @@ def should_handle(p):
     return False, None
 
 
+def find_episode(p, token):
+    """BetaSeries episode id for a Jellyfin episode payload (TVDB id, then series TVDB id + S/E)."""
+    if p.get("Provider_tvdb"):
+        st, r = bs("GET", "/episodes/display", {"thetvdb_id": p["Provider_tvdb"]}, token)
+        if st == 200 and (r.get("episode") or {}).get("id"):
+            return r["episode"]["id"], r["episode"]
+    stv = series_tvdb(p.get("ItemId"), p.get("UserId"))
+    if stv:
+        st, r = bs("GET", "/shows/episodes", {"thetvdb_id": stv, "season": p.get("SeasonNumber"), "episode": p.get("EpisodeNumber")}, token)
+        eps = r.get("episodes") or []
+        if eps:
+            return eps[0]["id"], eps[0]
+    return None, None
+
+
+def mark_downloaded(p):
+    """ItemAdded: flag the episode as downloaded on BetaSeries and follow the show if needed."""
+    tok = load_token(DOWNLOAD_ACCOUNT)
+    if not tok:
+        log("  no BetaSeries token for downloads (account '%s')" % DOWNLOAD_ACCOUNT)
+        return
+    token = tok["access_token"]
+    label = "%s S%sE%s" % (p.get("SeriesName"), p.get("SeasonNumber"), p.get("EpisodeNumber"))
+    ep_id, ep = find_episode(p, token)
+    if not ep_id:
+        log("  not found on BetaSeries: %s" % label)
+        return
+    show = ep.get("show") or {}
+    if AUTO_FOLLOW and show.get("id") and show.get("in_account") is False:
+        st, r = bs("POST", "/shows/show", {"id": show["id"]}, token)
+        log("  now following '%s' (%s) %s" % (show.get("title"), st, errors(r)))
+    st, r = bs("POST", "/episodes/downloaded", {"id": ep_id}, token)
+    log("  %s -> downloaded (%s) %s" % (label, st, errors(r)))
+
+
 def mark(p, played):
+    if played == "downloaded":
+        return mark_downloaded(p)
     user = (p.get("NotificationUsername") or "").lower()
     tok = load_token(user)
     if not tok:
@@ -169,16 +211,7 @@ def mark(p, played):
     itype = p.get("ItemType")
     if itype == "Episode":
         label = "%s S%sE%s" % (p.get("SeriesName"), p.get("SeasonNumber"), p.get("EpisodeNumber"))
-        ep_id = None
-        if p.get("Provider_tvdb"):
-            st, r = bs("GET", "/episodes/display", {"thetvdb_id": p["Provider_tvdb"]}, token)
-            ep_id = (r.get("episode") or {}).get("id") if st == 200 else None
-        if not ep_id:
-            stv = series_tvdb(p.get("ItemId"), p.get("UserId"))
-            if stv:
-                st, r = bs("GET", "/shows/episodes", {"thetvdb_id": stv, "season": p.get("SeasonNumber"), "episode": p.get("EpisodeNumber")}, token)
-                eps = r.get("episodes") or []
-                ep_id = eps[0]["id"] if eps else None
+        ep_id, _ = find_episode(p, token)
         if not ep_id:
             log("  not found on BetaSeries: %s" % label)
             return

@@ -25,7 +25,7 @@ class ShouldHandle(unittest.TestCase):
         self.assertEqual(app.should_handle({"NotificationType": "UserDataSaved", "ItemType": "Movie", "SaveReason": "TogglePlayed", "Played": False}), (True, False))
 
     def test_ignores_other_types(self):
-        self.assertEqual(app.should_handle({"NotificationType": "ItemAdded", "ItemType": "Episode"})[0], False)
+        self.assertEqual(app.should_handle({"NotificationType": "ItemRemoved", "ItemType": "Episode"})[0], False)
         self.assertEqual(app.should_handle({"NotificationType": "PlaybackStop", "ItemType": "Audio", "PlayedToCompletion": True})[0], False)
 
 
@@ -36,6 +36,15 @@ class Tokens(unittest.TestCase):
             f.write('{"access_token": "abc", "login": "someone"}')
         self.assertEqual(app.load_token("unknown")["access_token"], "abc")
         self.assertIsNone(app.load_token("unknown") if not app.FALLBACK_DEFAULT else None)
+
+
+
+class Downloaded(unittest.TestCase):
+    def test_item_added_episode(self):
+        self.assertEqual(app.should_handle({"NotificationType": "ItemAdded", "ItemType": "Episode"}), (True, "downloaded"))
+
+    def test_item_added_movie_ignored(self):
+        self.assertEqual(app.should_handle({"NotificationType": "ItemAdded", "ItemType": "Movie"})[0], False)
 
 
 if __name__ == "__main__":
