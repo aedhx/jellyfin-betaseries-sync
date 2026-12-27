@@ -137,7 +137,7 @@ Dashboard → Plugins → Catalog → install **Webhook** (Jellyfin Stable repos
 
 Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries within seconds.
 
-## 🤖 Let an AI assistant install it for you
+## Let an AI assistant install it for you
 
 If you use an AI coding assistant that can run commands on your machine or NAS (Claude Code, Codex, Cursor...), paste the prompt below. It knows the whole procedure and will ask you only for what it cannot guess.
 
@@ -187,7 +187,7 @@ Procède étape par étape, montre-moi chaque commande avant d'exécuter quoi qu
 
 </details>
 
-## ⏱️ Scheduled synchronisations (optional)
+## Scheduled synchronisations (optional)
 
 Besides the real-time webhook, the service runs background tasks every `SYNC_INTERVAL_MINUTES` (60 by default). Each one can be switched on or off. Status: `/tasks`; run one by hand: `curl -X POST http://<ip>:5090/tasks/run?task=import_watched`.
 
@@ -201,7 +201,7 @@ Besides the real-time webhook, the service runs background tasks every `SYNC_INT
 | `archive_to_sonarr` (off) | BetaSeries → Sonarr | a show archived on BetaSeries is unmonitored in Sonarr | `SONARR_URL`, `SONARR_API_KEY` |
 | `weekly_digest` (off) | BetaSeries → Telegram | once a week, new shows on BetaSeries that are not in Sonarr | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
 
-## ⚙️ Configuration
+## Configuration
 
 | Variable | Required | Description |
 |---|---|---|
@@ -220,14 +220,14 @@ Besides the real-time webhook, the service runs background tasks every `SYNC_INT
 
 Endpoints: `/` status page, `/health` JSON, `/log` last events, `/tasks` scheduler status, `POST /tasks/run?task=` manual run, `/auth[?user=]` link an account, `POST /webhook` Jellyfin destination.
 
-## 📝 Notes and limits
+## Notes and limits
 
 - Matching relies on the TVDB / TMDB ids Jellyfin stores for your items. Series scraped with TheTVDB or TMDB providers work out of the box.
 - Duplicate events within 10 minutes for the same item and user are ignored. BetaSeries itself ignores a second "watched" on an already watched episode.
 - Tokens are stored as plain files under `data/tokens/` with mode 600. Keep the `data` folder private.
 - Not affiliated with BetaSeries or Jellyfin.
 
-## 🛠️ Development
+## Development
 
 ```bash
 python -m unittest discover -s tests -v
