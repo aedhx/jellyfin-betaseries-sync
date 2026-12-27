@@ -11,6 +11,7 @@ Marks episodes and movies as **watched on [BetaSeries](https://www.betaseries.co
 - **Downloaded flag**: when Sonarr/Radarr drop a new episode in Jellyfin (requested through Seerr or not), the episode is flagged *downloaded* on BetaSeries and the show is added to your account if it is not followed yet.
 - **Both directions**: optional scheduled tasks import your BetaSeries history into Jellyfin, keep a "next up" playlist, send new follows and movies to see to Seerr, unmonitor archived shows in Sonarr, sync ratings, and post a weekly digest on Telegram.
 - Web page with status, linked accounts and recent activity.
+- A ready-made prompt to let an AI assistant (Claude Code and the like) do the whole installation for you.
 
 ## How it works
 
@@ -83,6 +84,56 @@ Dashboard → Plugins → Catalog → install **Webhook** (Jellyfin Stable repos
 | Request Header | `Content-Type: application/json` |
 
 Save. Watch an episode: it shows up in `http://<ip>:5090/log` and on BetaSeries within seconds.
+
+## Let an AI assistant install it for you
+
+If you use an AI coding assistant that can run commands on your machine or NAS (Claude Code, Codex, Cursor...), paste the prompt below. It knows the whole procedure and will ask you only for what it cannot guess.
+
+<details>
+<summary>Copy-paste prompt (English)</summary>
+
+```text
+Install and configure "jellyfin-betaseries-sync" (https://github.com/CHANGEME/jellyfin-betaseries-sync) on my setup.
+It is a small Docker service that marks what I watch in Jellyfin as watched on BetaSeries.
+
+Work step by step, show me each command before running anything that changes my system, and never print secrets back to me.
+
+1. Ask me where Jellyfin runs (URL), where Docker is available (same host? NAS? which docker compose command works there), and the LAN IP of that host. Check that Jellyfin answers at /System/Info/Public.
+2. Create a folder (e.g. ~/docker/betaseries-sync or /volume1/docker/betaseries-sync), download docker-compose.yml and .env.example from the repository into it, rename .env.example to .env.
+3. Tell me how to create the BetaSeries application: betaseries.com/api -> "Create a key", redirect URL exactly http://<host-ip>:5090/auth/callback. Ask me to put the API key and the secret into .env myself (BS_CLIENT_ID, BS_CLIENT_SECRET), then set PUBLIC_URL=http://<host-ip>:5090 in .env.
+4. Create a dedicated Jellyfin API key (Dashboard > API Keys, or POST /Auth/Keys?app=betaseries-sync with an admin token) and set JF_URL and JF_API_KEY in .env.
+5. Start the container (docker compose up -d) and check http://<host-ip>:5090/health returns "configured": true.
+6. Open http://<host-ip>:5090/auth for me to authorize my BetaSeries account, then confirm /health lists the linked account.
+7. In Jellyfin, make sure the official "Webhook" plugin is installed (Jellyfin Stable repository; install it through the dashboard or the /Packages API and restart Jellyfin), then add a Generic destination: URL http://<host-ip>:5090/webhook, notification types Playback Stop + User Data Saved + Item Added, item types Movies + Episodes, "Send All Properties" checked, header Content-Type: application/json. You may do this through the plugin configuration API (/Plugins/71552a5a5c5c4350a2aeebe451a30173/Configuration, GenericOptions list).
+8. Test: send a fake PlaybackStop payload for an episode I have already seen and show me the result in http://<host-ip>:5090/log.
+9. Ask me which optional scheduled tasks I want (import BetaSeries history into Jellyfin, next-up playlist, follows/wishlist to Seerr, archive to Sonarr, weekly Telegram digest), set the matching variables in .env (DEFAULT_JELLYFIN_USER, SEERR_URL/SEERR_API_KEY, SONARR_URL/SONARR_API_KEY, TELEGRAM_*), restart the container and run each enabled task once with POST /tasks/run?task=<name>.
+10. Finish with a short summary of what is running, the URLs to remember, and how to update the container later.
+```
+
+</details>
+
+<details>
+<summary>Prompt à copier-coller (français)</summary>
+
+```text
+Installe et configure "jellyfin-betaseries-sync" (https://github.com/CHANGEME/jellyfin-betaseries-sync) chez moi.
+C'est un petit service Docker qui marque comme vu sur BetaSeries ce que je regarde dans Jellyfin.
+
+Procède étape par étape, montre-moi chaque commande avant d'exécuter quoi que ce soit qui modifie mon système, et ne m'affiche jamais de secrets.
+
+1. Demande-moi où tourne Jellyfin (URL), où Docker est disponible (même machine ? NAS ? quelle commande docker compose fonctionne) et l'IP locale de cette machine. Vérifie que Jellyfin répond sur /System/Info/Public.
+2. Crée un dossier (ex. ~/docker/betaseries-sync ou /volume1/docker/betaseries-sync), télécharges-y docker-compose.yml et .env.example depuis le dépôt, renomme .env.example en .env.
+3. Explique-moi comment créer l'application BetaSeries : betaseries.com/api -> "Créer une clé", URL de redirection exactement http://<ip-hôte>:5090/auth/callback. Demande-moi de mettre moi-même la clé API et le secret dans .env (BS_CLIENT_ID, BS_CLIENT_SECRET), puis renseigne PUBLIC_URL=http://<ip-hôte>:5090 dans .env.
+4. Crée une clé API Jellyfin dédiée (Tableau de bord > Clés API, ou POST /Auth/Keys?app=betaseries-sync avec un jeton admin) et renseigne JF_URL et JF_API_KEY dans .env.
+5. Démarre le conteneur (docker compose up -d) et vérifie que http://<ip-hôte>:5090/health renvoie "configured": true.
+6. Ouvre http://<ip-hôte>:5090/auth pour que j'autorise mon compte BetaSeries, puis confirme que /health liste le compte lié.
+7. Dans Jellyfin, assure-toi que le plugin officiel "Webhook" est installé (dépôt Jellyfin Stable ; via le tableau de bord ou l'API /Packages, puis redémarrage de Jellyfin), puis ajoute une destination générique : URL http://<ip-hôte>:5090/webhook, types Playback Stop + User Data Saved + Item Added, éléments Films + Épisodes, "Send All Properties" coché, en-tête Content-Type: application/json. Tu peux passer par l'API de configuration du plugin (/Plugins/71552a5a5c5c4350a2aeebe451a30173/Configuration, liste GenericOptions).
+8. Teste : envoie un faux événement PlaybackStop pour un épisode que j'ai déjà vu et montre-moi le résultat dans http://<ip-hôte>:5090/log.
+9. Demande-moi quelles tâches planifiées optionnelles je veux (import de l'historique BetaSeries dans Jellyfin, playlist "à voir", suivis et films à voir vers Seerr, archives vers Sonarr, digest Telegram hebdo), renseigne les variables correspondantes dans .env (DEFAULT_JELLYFIN_USER, SEERR_URL/SEERR_API_KEY, SONARR_URL/SONARR_API_KEY, TELEGRAM_*), redémarre le conteneur et lance chaque tâche activée une fois avec POST /tasks/run?task=<nom>.
+10. Termine par un résumé de ce qui tourne, des URLs à retenir et de la façon de mettre à jour le conteneur plus tard.
+```
+
+</details>
 
 ## Scheduled synchronisations (optional)
 
