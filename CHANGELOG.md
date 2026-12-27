@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1 — 2026-12-27
+- `import_watched` no longer echoes the items it marks in Jellyfin back to BetaSeries.
+
 ## 1.2.0 — 2026-12-27
 - Scheduled tasks (`sync.py`): `import_watched` (BetaSeries history -> Jellyfin played flags), `next_up_playlist` (Jellyfin playlist of next unseen episodes), `follows_to_seerr`, `wishlist_to_seerr`, `archive_to_sonarr`, `weekly_digest` (Telegram).
 - Jellyfin user ratings -> BetaSeries notes (`SYNC_RATINGS`).

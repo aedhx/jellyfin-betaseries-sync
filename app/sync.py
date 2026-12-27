@@ -136,6 +136,14 @@ def jf_index(user_id):
     return idx
 
 
+def jf_mark_played(uid, user_name, item_id):
+    """Mark an item played in Jellyfin and pre-register the echo so the webhook does not send it back to BetaSeries."""
+    with core._lock:
+        core._recent[(user_name, item_id, True)] = time.time()
+    st, _ = jf_post("/Users/%s/PlayedItems/%s" % (uid, item_id))
+    return st in (200, 204)
+
+
 # ----------------------------------------------------------------------------- tasks
 def task_import_watched():
     """BetaSeries -> Jellyfin: mark as played in Jellyfin what is seen on BetaSeries (never un-marks)."""
@@ -146,6 +154,7 @@ def task_import_watched():
         if not uid:
             core.log("  import_watched: no Jellyfin user for account '%s' (set DEFAULT_JELLYFIN_USER)" % account)
             continue
+        uname = next((n for n, i in users.items() if i == uid), "")
         idx = jf_index(uid)
         marked = 0
         # episodes: one BetaSeries call per series present in Jellyfin
@@ -158,9 +167,7 @@ def task_import_watched():
                     continue
                 it = idx["ep"].get(str(ep.get("thetvdb_id")))
                 if it and not (it.get("UserData") or {}).get("Played"):
-                    st2, _ = jf_post("/Users/%s/PlayedItems/%s" % (uid, it["Id"]))
-                    if st2 in (200, 204):
-                        marked += 1
+                    marked += jf_mark_played(uid, uname, it["Id"])
         # movies seen on BetaSeries
         start = 0
         while True:
@@ -169,9 +176,7 @@ def task_import_watched():
             for m in movies:
                 it = idx["movie"].get(str(m.get("tmdb_id")))
                 if it and not (it.get("UserData") or {}).get("Played"):
-                    st2, _ = jf_post("/Users/%s/PlayedItems/%s" % (uid, it["Id"]))
-                    if st2 in (200, 204):
-                        marked += 1
+                    marked += jf_mark_played(uid, uname, it["Id"])
             if len(movies) < 200:
                 break
             start += 200
